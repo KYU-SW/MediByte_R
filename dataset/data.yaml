@@ -1,0 +1,13 @@
+# 데이터셋 폴더(이 파일이 있는 dataset/)의 절대경로로 바꿔서 사용하세요.
+# 예) Colab: /content/drive/MyDrive/brain_midline_yolo
+#     Windows: C:/Users/me/MediByte_R/dataset
+path: /path/to/MediByte_R/dataset
+train: images/train
+val: images/val
+test: images/test
+
+nc: 3
+names:
+  0: AF
+  1: PF
+  2: SP

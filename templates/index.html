@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediByte | 전문 MRI 분석 워크스페이스</title>
+    <style>
+        /* --- 1. 테마 변수 (다크/라이트) --- */
+        :root {
+            --base-font-size: 14px;
+            --bg-body: #f3f4f6; --bg-panel: #ffffff; --bg-hover: #f9fafb; --bg-active: #eff6ff;
+            --text-main: #111827; --text-muted: #6b7280;
+            --border: #e5e7eb; --border-strong: #d1d5db;
+            --primary: #0f766e; --primary-hover: #115e59; --primary-light: #f0fdfa;
+            --danger: #dc2626; --danger-bg: #fef2f2;
+            --success: #16a34a; --success-bg: #f0fdf4;
+            --warning: #d97706; --warning-bg: #fffbeb;
+            --radius: 6px; --shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        [data-theme="dark"] {
+            --bg-body: #111827; --bg-panel: #1f2937; --bg-hover: #374151; --bg-active: #1e3a8a;
+            --text-main: #f9fafb; --text-muted: #9ca3af;
+            --border: #374151; --border-strong: #4b5563;
+            --primary: #14b8a6; --primary-hover: #0d9488; --primary-light: rgba(20, 184, 166, 0.1);
+            --danger: #ef4444; --danger-bg: rgba(239, 68, 68, 0.1);
+            --success: #10b981; --success-bg: rgba(16, 185, 129, 0.1);
+            --warning: #f59e0b; --warning-bg: rgba(245, 158, 11, 0.1);
+            --shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        * { box-sizing: border-box; }
+        html { font-size: var(--base-font-size); transition: font-size 0.2s; }
+        body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text-main); background: var(--bg-body); height: 100vh; display: flex; flex-direction: column; overflow: hidden; transition: background-color 0.3s, color 0.3s; }
+        button, input, select { font: inherit; outline: none; border: 0; }
+        button { cursor: pointer; transition: 0.2s; }
+        ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+        /* GNB */
+        .gnb { height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; flex-shrink: 0; z-index: 100; }
+        .brand { font-size: 1.25rem; font-weight: 700; color: var(--primary); margin-right: 48px; }
+        .main-menu { display: flex; height: 100%; gap: 24px; }
+        .menu-item { position: relative; display: flex; align-items: center; height: 100%; color: var(--text-muted); text-decoration: none; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .menu-item::after { content: ''; position: absolute; bottom: -1px; left: 50%; width: 0; height: 3px; background: var(--primary); transition: width 0.3s ease, left 0.3s ease; }
+        .menu-item:hover, .menu-item.active { color: var(--primary); }
+        .menu-item:hover::after, .menu-item.active::after { width: 100%; left: 0; }
+        .gnb-right { margin-left: auto; display: flex; gap: 16px; font-size: 0.85rem; color: var(--text-muted); }
+
+        /* 뷰 컨테이너 */
+        .page-view { display: none; flex-grow: 1; overflow: hidden; width: 100%; }
+        
+        /* 대시보드 & 환자 DB */
+        .container { padding: 24px; display: flex; flex-direction: column; gap: 24px; height: 100%; overflow-y: auto; max-width: 1600px; margin: 0 auto; width: 100%; }
+        .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+        .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+        .stat-title { font-size: 0.85rem; color: var(--text-muted); font-weight: 600; margin-bottom: 8px; }
+        .stat-value { font-size: 2rem; font-weight: 700; color: var(--text-main); }
+
+        /* 워크스페이스 & 좌측 패널 제어 */
+        .workspace { display: flex; height: 100%; }
+        .tool-panel-wrapper { display: flex; flex-direction: column; height: 100%; width: 340px; min-width: 250px; max-width: 600px; overflow: hidden; border-radius: 0; border: none; transition: width 0.3s ease; }
+        .tool-panel-wrapper.collapsed { width: 0 !important; min-width: 0; border: none; }
+        .tool-panel { flex-grow: 1; overflow-y: auto; width: 100%; }
+        
+        /* 리사이저 + 토글 버튼 */
+        .resizer { width: 6px; cursor: col-resize; background: var(--border); position: relative; z-index: 50; display: flex; align-items: center; }
+        .resizer:hover, .resizer:active { background: var(--primary); }
+        .toggle-sidebar-btn { position: absolute; left: 6px; width: 22px; height: 44px; background: var(--bg-panel); border: 1px solid var(--border); border-left: none; border-radius: 0 4px 4px 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 0.75rem; box-shadow: 2px 0 4px rgba(0,0,0,0.1); }
+        .toggle-sidebar-btn:hover { color: var(--primary); background: var(--bg-hover); }
+
+        .viewer-panel { flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; background: var(--bg-body); border-left: none; }
+        .panel-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--bg-panel); }
+        .panel-body { padding: 16px; flex-grow: 1; overflow-y: auto; }
+
+        /* 폼 & 업로드 UI */
+        .form-group { margin-bottom: 12px; }
+        .form-label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px; color: var(--text-muted); }
+        .form-input { width: 100%; padding: 8px 12px; background: var(--bg-body); border: 1px solid var(--border-strong); border-radius: 4px; color: var(--text-main); }
+        .upload-zone { padding: 24px 16px; text-align: center; border: 1px dashed var(--border-strong); background: var(--bg-hover); border-radius: var(--radius); margin-bottom: 12px; transition: 0.2s; }
+        .upload-zone.dragging { border-color: var(--primary); background: var(--primary-light); }
+        #fileInput { display: none; }
+        .action-btn { display: inline-block; padding: 8px 16px; background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: var(--radius); color: var(--text-main); font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+        .action-btn.primary { background: var(--primary); color: white; border-color: var(--primary); width: 100%; padding: 12px; margin-top: 8px; }
+        .action-btn.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+        .selected-list { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+        .selected-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--bg-hover); border: 1px solid var(--border); border-radius: 4px; font-size: 0.8rem; }
+        .remove-file { padding: 4px 8px; background: var(--danger-bg); color: var(--danger); border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+
+        /* 히스토리/DB 리스트 */
+        .history-item { padding: 12px 16px; background: var(--bg-hover); border: 1px solid var(--border); border-radius: var(--radius); display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; cursor: pointer; margin-bottom: 8px; }
+        .history-item:hover { border-color: var(--border-strong); }
+        .history-file { font-size: 0.9rem; font-weight: 700; }
+        .history-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+        .folder-header { padding: 16px 20px; background: var(--bg-hover); display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; }
+        .folder-content { padding: 16px 20px; border-top: 1px solid var(--border); display: none; flex-direction: column; gap: 8px; background: var(--bg-panel); }
+        .folder-content.open { display: flex; }
+
+        /* 뷰어 공통 */
+        .result-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 8px 16px 0; gap: 4px; background: var(--bg-panel); }
+        .result-tab { padding: 8px 16px; background: transparent; color: var(--text-muted); font-size: 0.85rem; font-weight: 600; border-radius: var(--radius) var(--radius) 0 0; border: 1px solid transparent; border-bottom: none; }
+        .result-tab.active { background: var(--bg-body); color: var(--primary); border-color: var(--border); position: relative; }
+        .result-tab.active::after { content: ''; position: absolute; bottom: -1px; left: 0; width: 100%; height: 1px; background: var(--bg-body); }
+        .view-toolbar { display: flex; gap: 8px; margin-bottom: 12px; justify-content: space-between; align-items: center; }
+        .view-button { padding: 6px 12px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-muted); font-size: 0.8rem; font-weight: 600; }
+        .view-button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        /* 보류/위험 알림 배너 */
+        .status-banner { padding: 10px 14px; border-radius: var(--radius); margin-bottom: 12px; font-size: 0.85rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .status-banner.held { background: var(--warning-bg); border: 1px solid var(--warning); color: var(--warning); }
+        .status-banner.critical { background: var(--danger-bg); border: 1px solid var(--danger); color: var(--danger); }
+        .status-banner.normal { background: var(--success-bg); border: 1px solid var(--success); color: var(--success); }
+
+        /* 의료 영상 뷰어 */
+        .viewer-box { position: relative; flex-grow: 1; background: #000; border-radius: var(--radius); overflow: hidden; display: flex; min-height: 400px; user-select: none; -webkit-user-drag: none; }
+        .viewer-img-container { position: absolute; width: 100%; height: 100%; transform-origin: center; will-change: transform, filter; }
+        .viewer-img-container img { width: 100%; height: 100%; object-fit: contain; position: absolute; top:0; left:0; pointer-events: none; }
+        .viewer-hint { position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.7); color: #fff; padding: 8px 12px; border-radius: 4px; font-size: 0.75rem; z-index: 10; pointer-events: none; }
+        .viewer-controls-bar { margin-top: 12px; padding: 12px 16px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .range-slider { flex-grow: 1; max-width: 150px; cursor: pointer; accent-color: var(--primary); }
+
+        /* 분할 뷰어 */
+        .merge-viewport { position: relative; flex-grow: 1; background: #000; border-radius: var(--radius); overflow: hidden; display: flex; }
+        .merge-panel { position: absolute; height: 100%; width: 50%; }
+        .merge-panel img { width: 100%; height: 100%; object-fit: contain; }
+        .merge-left { left: 0; z-index: 1; transform: translateX(calc(50% * var(--merge-val, 0))); }
+        .merge-right { right: 0; z-index: 2; transform: translateX(calc(-50% * var(--merge-val, 0))); opacity: calc(1 - (0.3 * var(--merge-val, 0))); }
+
+        /* 데이터 및 수학 근거 */
+        .result-data-section { margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .metric-card { padding: 16px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); }
+        .math-basis-box { margin-top: 16px; padding: 16px; background: var(--bg-panel); border: 1px solid var(--border-strong); border-left: 4px solid var(--primary); border-radius: var(--radius); font-size: 0.8rem; line-height: 1.7; }
+        .math-basis-box code { background: var(--bg-body); padding: 2px 6px; border-radius: 4px; color: var(--primary); font-weight: bold; }
+
+        /* 설정 모달 (탭) */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal-overlay.active { display: flex; }
+        .modal-content { background: var(--bg-panel); width: 400px; border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+        .modal-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        .modal-tabs { display: flex; background: var(--bg-body); border-bottom: 1px solid var(--border); }
+        .modal-tab { flex: 1; text-align: center; padding: 10px; font-size: 0.85rem; font-weight: 600; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent; }
+        .modal-tab.active { color: var(--primary); border-bottom-color: var(--primary); background: var(--bg-panel); }
+        .modal-body { padding: 20px; display: none; flex-direction: column; gap: 20px; }
+        .modal-body.active { display: flex; }
+        .setting-group { display: flex; justify-content: space-between; align-items: center; font-size: 0.9rem; font-weight: 600; }
+        
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--border-strong); border-radius: 24px; transition: .3s; }
+        .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; border-radius: 50%; transition: .3s; }
+        input:checked + .slider { background-color: var(--primary); }
+        input:checked + .slider:before { transform: translateX(20px); }
+    </style>
+</head>
+<body>
+
+<!-- GNB -->
+<header class="gnb">
+    <div class="brand">MediByte</div>
+    <nav class="main-menu">
+        <a class="menu-item" id="menu-dashboard" onclick="switchView('dashboard')">대시보드</a>
+        <a class="menu-item active" id="menu-workspace" onclick="switchView('workspace')">MRI 정중선 분석</a>
+        <a class="menu-item" id="menu-patientDb" onclick="switchView('patientDb')">환자 데이터베이스</a>
+        <a class="menu-item" id="settingsBtn">시스템 설정</a>
+    </nav>
+    <div class="gnb-right"><span>정태환 연구원</span></div>
+</header>
+
+<!-- 1. 대시보드 뷰 -->
+<div id="view-dashboard" class="page-view">
+    <div class="container">
+        <div class="stat-grid">
+            <div class="panel" style="padding: 24px;"><div class="stat-title">누적 분석 건수</div><div class="stat-value" id="dashTotalCount">0 건</div></div>
+            <div class="panel" style="padding: 24px;"><div class="stat-title">자동 측정 승인율</div><div class="stat-value" style="color:var(--primary);" id="dashApprovalRate">0.0 %</div></div>
+            <div class="panel" style="padding: 24px;"><div class="stat-title">평균 정중선 편차</div><div class="stat-value" id="dashAvgDev">0.00 mm</div></div>
+        </div>
+        <div class="panel" style="padding: 24px; flex-grow: 1;">
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:16px;">
+                <h3 style="margin:0; font-size:1.1rem;">최근 분석 히스토리</h3>
+                <button onclick="clearAllHistory()" style="background:transparent; color:var(--danger); font-weight:600;">전체 기록 삭제</button>
+            </div>
+            <div id="dashboardHistoryList" style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. 워크스페이스(분석) 뷰 -->
+<div id="view-workspace" class="page-view workspace" style="display: flex;">
+    <!-- 좌측 패널 -->
+    <div class="tool-panel-wrapper panel" id="toolPanelWrapper">
+        <aside class="tool-panel">
+            <div class="panel-header"><h2 style="margin:0; font-size:1rem;">환자 정보 (선택)</h2></div>
+            <div class="panel-body" style="border-bottom: 1px solid var(--border);">
+                <div class="form-group">
+                    <label class="form-label">환자 식별번호 (예: ReMIND-001)</label>
+                    <input type="text" id="patientIdInput" class="form-input" placeholder="YYMMDD-XXX 또는 환자ID">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">환자 성명</label>
+                    <input type="text" id="patientNameInput" class="form-input" placeholder="예: 김건양">
+                </div>
+                <button id="savePatientBtn" class="action-btn" style="width: 100%; border-color: var(--primary); color: var(--primary);">환자 정보 저장</button>
+            </div>
+
+            <div class="panel-header" style="border-top: none;"><h2 style="margin:0; font-size:1rem;">MRI 영상 업로드</h2></div>
+            <div class="panel-body">
+                <div id="uploadZone" class="upload-zone">
+                    <div style="font-weight: 600; margin-bottom: 4px;">파일 드래그 앤 드롭</div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">JPG, PNG, DICOM (최대 3개)</div>
+                    <input id="fileInput" type="file" multiple>
+                    <label class="action-btn" for="fileInput" style="margin-top:12px;">PC에서 선택</label>
+                    <div id="selectedList" class="selected-list"></div>
+                </div>
+                <button id="analyzeButton" class="action-btn primary" disabled>AI 분석 실행</button>
+                <div id="progressList" style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+        </aside>
+    </div>
+    
+    <!-- 중앙 리사이저 & 패널 접기 버튼 -->
+    <div class="resizer" id="dragResizer">
+        <button class="toggle-sidebar-btn" id="toggleSidebar" title="패널 접기/펴기">◀</button>
+    </div>
+
+    <!-- 우측 뷰어 패널 -->
+    <section class="viewer-panel">
+        <div id="resultTabs" class="result-tabs"></div>
+        <div id="resultContent" class="panel-body" style="display: flex; flex-direction: column;">
+            <div style="height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; color:var(--text-muted);">
+                <h2 style="margin:0 0 8px 0; font-size:1.1rem; color:var(--text-main);">분석 뷰어 대기 중</h2>
+                <p style="margin:0; font-size:0.85rem;">좌측 패널에서 파일을 업로드하고 분석을 실행하십시오.</p>
+            </div>
+        </div>
+    </section>
+</div>
+
+<!-- 3. 환자 DB 뷰 -->
+<div id="view-patientDb" class="page-view">
+    <div class="container">
+        <div class="panel" style="height: 100%; display: flex; flex-direction: column;">
+            <div class="panel-header"><h2 style="margin:0; font-size:1rem;">환자별 기록 관리 (Patient DB)</h2></div>
+            <div class="panel-body" id="patientDbList" style="overflow-y: auto;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. 시스템 설정 모달 -->
+<div class="modal-overlay" id="settingsModal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 style="margin:0; font-size:1rem;">시스템 환경 설정</h3>
+            <button id="closeSettingsBtn" style="background:transparent; font-size: 1.5rem; color:var(--text-muted);">&times;</button>
+        </div>
+        <div class="modal-tabs">
+            <div class="modal-tab active" data-tab="screen">화면 설정</div>
+            <div class="modal-tab" data-tab="keys">뷰어 키 설정</div>
+        </div>
+        <!-- 화면 탭 -->
+        <div class="modal-body active" id="tab-screen">
+            <div class="setting-group">
+                <span>다크 모드</span>
+                <label class="switch"><input type="checkbox" id="themeToggle"><span class="slider"></span></label>
+            </div>
+            <div class="setting-group">
+                <span>글씨 크기 (UI Scale)</span>
+                <input type="range" id="fontRange" style="width: 120px;" min="12" max="18" value="14" step="1">
+            </div>
+        </div>
+        <!-- 키설정 탭 -->
+        <div class="modal-body" id="tab-keys">
+            <div class="setting-group">
+                <span>화면 확대/축소 (Zoom)</span>
+                <select id="keyZoom" class="form-input" style="width: 150px; padding: 4px;">
+                    <option value="wheel">마우스 스크롤</option><option value="none">사용 안함</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <span>화면 이동 (Pan)</span>
+                <select id="keyPan" class="form-input" style="width: 150px; padding: 4px;">
+                    <option value="0">좌클릭 + 드래그</option><option value="2">우클릭 + 드래그</option><option value="1">휠클릭 + 드래그</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <span>명암/대비 조절</span>
+                <select id="keyWindowing" class="form-input" style="width: 150px; padding: 4px;">
+                    <option value="2">우클릭 + 드래그</option><option value="0">좌클릭 + 드래그</option><option value="none">하단 바만 사용</option>
+                </select>
+            </div>
+            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 10px;">* 리셋 버튼이나 더블 클릭 시 시점이 초기화됩니다.</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. 페이지 라우팅 ---
+    function switchView(viewName) {
+        document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('active'));
+        document.getElementById(`menu-${viewName}`).classList.add('active');
+        document.querySelectorAll('.page-view').forEach(el => el.style.display = 'none');
+        document.getElementById(`view-${viewName}`).style.display = viewName === 'workspace' ? 'flex' : 'block';
+        if (viewName !== 'workspace') renderDashboardAndDB();
+    }
+
+    // --- 좌측 패널 드래그 리사이즈 및 접기 ---
+    const toolPanelWrapper = document.getElementById('toolPanelWrapper');
+    const dragResizer = document.getElementById('dragResizer');
+    const toggleSidebar = document.getElementById('toggleSidebar');
+    let isResizing = false;
+
+    dragResizer.addEventListener('mousedown', (e) => {
+        if (e.target === toggleSidebar) return;
+        isResizing = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+    });
+    window.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+        let newWidth = Math.min(Math.max(e.clientX, 250), 600);
+        toolPanelWrapper.style.width = `${newWidth}px`;
+    });
+    window.addEventListener('mouseup', () => {
+        isResizing = false;
+        document.body.style.cursor = 'default';
+        document.body.style.userSelect = 'auto';
+    });
+
+    toggleSidebar.addEventListener('click', () => {
+        toolPanelWrapper.classList.toggle('collapsed');
+        toggleSidebar.innerText = toolPanelWrapper.classList.contains('collapsed') ? '▶' : '◀';
+    });
+
+    // --- 시스템 설정 모달 ---
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    settingsBtn.addEventListener('click', () => settingsModal.classList.add('active'));
+    document.getElementById('closeSettingsBtn').addEventListener('click', () => settingsModal.classList.remove('active'));
+    
+    document.querySelectorAll('.modal-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.modal-body').forEach(b => b.classList.remove('active'));
+            tab.classList.add('active');
+            document.getElementById(`tab-${tab.dataset.tab}`).classList.add('active');
+        });
+    });
+
+    document.getElementById('themeToggle').addEventListener('change', (e) => {
+        document.documentElement.setAttribute('data-theme', e.target.checked ? 'dark' : 'light');
+    });
+    document.getElementById('fontRange').addEventListener('input', (e) => {
+        document.documentElement.style.setProperty('--base-font-size', `${e.target.value}px`);
+    });
+
+    let viewerKeys = { zoom: 'wheel', pan: 0, windowing: 2 };
+    document.getElementById('keyPan').addEventListener('change', e => viewerKeys.pan = Number(e.target.value));
+    document.getElementById('keyWindowing').addEventListener('change', e => viewerKeys.windowing = e.target.value === 'none' ? 'none' : Number(e.target.value));
+    document.getElementById('keyZoom').addEventListener('change', e => viewerKeys.zoom = e.target.value);
+
+    // --- 글로벌 상태 ---
+    let globalHistoryRecords = [];
+    let selectedFiles = [];
+    let currentResults = [];
+    let activeResultIndex = 0;
+    const MAX_FILES = 3;
+    const SAVED_PATIENTS_KEY = "medibyte_saved_patients";
+
+    function getSavedPatients() {
+        try {
+            return JSON.parse(localStorage.getItem(SAVED_PATIENTS_KEY) || "[]");
+        } catch {
+            return [];
+        }
+    }
+
+    function setSavedPatients(list) {
+        localStorage.setItem(SAVED_PATIENTS_KEY, JSON.stringify(list));
+    }
+
+    // --- 환자 정보 저장 (이름 및 식별번호 중복 방지) ---
+    document.getElementById('savePatientBtn').addEventListener('click', () => {
+        const pId = document.getElementById('patientIdInput').value.trim();
+        const pName = document.getElementById('patientNameInput').value.trim();
+        if (!pId || !pName) {
+            alert("식별번호와 성명을 모두 입력해주세요.");
+            return;
+        }
+
+        // 로컬 저장소 + DB 히스토리에서 기존 등록 환자 목록 통합 확인
+        const savedList = getSavedPatients();
+        const allPatients = [...savedList];
+        globalHistoryRecords.forEach(r => {
+            if (r.patient_id && r.patient_id !== '미등록') {
+                allPatients.push({ id: r.patient_id, name: r.patient_name });
+            }
+        });
+
+        const dupById = allPatients.find(p => p.id === pId);
+        if (dupById) {
+            alert(`이미 등록된 환자 식별번호(${pId})입니다. (등록된 성명: ${dupById.name})`);
+            return;
+        }
+
+        const dupByName = allPatients.find(p => p.name === pName);
+        if (dupByName) {
+            alert(`이미 등록된 환자 성명(${pName})입니다. (등록된 식별번호: ${dupByName.id})`);
+            return;
+        }
+
+        savedList.push({ id: pId, name: pName });
+        setSavedPatients(savedList);
+        alert(`[${pId}] ${pName} 환자 정보가 저장되었습니다.`);
+    });
+
+    // --- 파일 업로드 로직 (AI 판별은 중복 제한 없이 언제든 가능) ---
+    const fileInput = document.getElementById("fileInput");
+    const uploadZone = document.getElementById("uploadZone");
+    fileInput.addEventListener("change", e => { addSelectedFiles(e.target.files); e.target.value = ""; });
+    uploadZone.addEventListener("dragover", e => { e.preventDefault(); uploadZone.classList.add("dragging"); });
+    uploadZone.addEventListener("dragleave", () => uploadZone.classList.remove("dragging"));
+    uploadZone.addEventListener("drop", e => { e.preventDefault(); uploadZone.classList.remove("dragging"); addSelectedFiles(e.dataTransfer.files); });
+
+    function addSelectedFiles(files) {
+        for (const file of Array.from(files)) {
+            if (selectedFiles.length >= MAX_FILES) {
+                alert("최대 3개까지만 동시에 선택할 수 있습니다.");
+                break;
+            }
+            // 현재 대기열에 같은 파일이 중복으로 들어가는 것만 방지
+            if (selectedFiles.some(f => f.name === file.name && f.size === file.size)) continue;
+            selectedFiles.push(file);
+        }
+        renderSelectedFiles();
+    }
+
+    function renderSelectedFiles() {
+        const list = document.getElementById("selectedList");
+        list.innerHTML = "";
+        selectedFiles.forEach((file, index) => {
+            const item = document.createElement("div");
+            item.className = "selected-item";
+            item.innerHTML = `<div>${index + 1}. ${escapeHtml(file.name)}</div><button class="remove-file" onclick="removeFile(${index})">삭제</button>`;
+            list.appendChild(item);
+        });
+        document.getElementById("analyzeButton").disabled = selectedFiles.length === 0;
+    }
+    window.removeFile = (idx) => { selectedFiles.splice(idx, 1); renderSelectedFiles(); };
+
+    document.getElementById("analyzeButton").addEventListener("click", async () => {
+        if (!selectedFiles.length) return;
+        const btn = document.getElementById("analyzeButton");
+        btn.disabled = true;
+        btn.textContent = "분석 진행 중...";
+        
+        const pId = document.getElementById('patientIdInput').value.trim() || '미등록';
+        const pName = document.getElementById('patientNameInput').value.trim() || '미등록환자';
+        
+        document.getElementById("progressList").innerHTML = "";
+        currentResults = [];
+        
+        for (let i = 0; i < selectedFiles.length; i++) {
+            const file = selectedFiles[i];
+            const el = document.createElement("div");
+            el.id = `prog-${i}`;
+            el.style.cssText = "display:flex; justify-content:space-between; padding:8px; background:var(--bg-hover); border:1px solid var(--border); border-radius:4px; font-size:0.8rem;";
+            el.innerHTML = `<span>${escapeHtml(file.name)}</span><span id="pStat-${i}" style="color:var(--primary); font-weight:700;">대기 중</span>`;
+            document.getElementById("progressList").appendChild(el);
+            
+            try {
+                const res = await uploadAndAnalyzeFile(file, i, pId, pName);
+                currentResults.push(res);
+                renderResultTabs();
+                showResult(currentResults.length - 1);
+            } catch (e) {
+                document.getElementById(`pStat-${i}`).textContent = "오류";
+                alert(e.message);
+            }
+        }
+        await fetchAndSyncHistory();
+        document.getElementById("progressList").innerHTML = "";
+        selectedFiles = [];
+        renderSelectedFiles();
+        btn.disabled = false;
+        btn.textContent = "AI 분석 실행";
+    });
+
+    function uploadAndAnalyzeFile(file, index, pId, pName) {
+        return new Promise((resolve, reject) => {
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("patient_id", pId);
+            formData.append("patient_name", pName);
+
+            const xhr = new XMLHttpRequest();
+            xhr.open("POST", "/api/analyze", true);
+            xhr.upload.addEventListener("progress", e => {
+                if (e.lengthComputable) {
+                    document.getElementById(`pStat-${index}`).textContent = `업로드 ${Math.round((e.loaded / e.total) * 70)}%`;
+                }
+            });
+            xhr.onload = () => {
+                try {
+                    const response = JSON.parse(xhr.responseText);
+                    if (xhr.status >= 200 && response.success) {
+                        document.getElementById(`pStat-${index}`).textContent = "완료";
+                        resolve(response.result);
+                    } else {
+                        reject(new Error(response.error || "분석 실패"));
+                    }
+                } catch {
+                    reject(new Error("서버 응답 처리 오류"));
+                }
+            };
+            xhr.onerror = () => reject(new Error("네트워크 오류"));
+            xhr.send(formData);
+        });
+    }
+
+    function escapeHtml(v) {
+        return String(v ?? "")
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
+    }
+
+    // --- 결과 뷰어 렌더링 ---
+    function renderResultTabs() {
+        const tabs = document.getElementById("resultTabs");
+        if (!currentResults.length) { tabs.innerHTML = ""; return; }
+        tabs.innerHTML = currentResults
+            .map((r, i) => `<button class="result-tab ${i === activeResultIndex ? 'active' : ''}" onclick="showResult(${i})">${escapeHtml(r.original_filename)}</button>`)
+            .join("");
+    }
+
+    window.showResult = (index) => {
+        if (index < 0 || index >= currentResults.length) return;
+        activeResultIndex = index;
+        renderResultTabs();
+        const r = currentResults[index];
+
+        const distPx = r.distance_px !== null ? r.distance_px : 0;
+        const hasSpacing = r.dicom_metadata_available;
+        const rowSp = r.row_spacing || 0;
+        const colSp = r.column_spacing || 0;
+        const distMm = r.distance_mm !== null ? r.distance_mm : null;
+
+        let bannerHtml = "";
+        if (!r.measurement_allowed) {
+            bannerHtml = `<div class="status-banner held">
+                <span>⚠️ 자동 측정 보류 — ${escapeHtml(r.hold_reason || "신뢰도 기준 미달")}</span>
+                <span>입력 포맷: ${escapeHtml(r.input_type)}</span>
+            </div>`;
+        } else if (r.is_critical) {
+            bannerHtml = `<div class="status-banner critical">
+                <span>🚨 정중선 편위 주의 (5.0 mm 이상): ${distMm} mm</span>
+                <span>입력 포맷: ${escapeHtml(r.input_type)}</span>
+            </div>`;
+        } else {
+            bannerHtml = `<div class="status-banner normal">
+                <span>✅ 자동 측정 완료 — ${distMm !== null ? `${distMm} mm (${distPx} px)` : `${distPx} px`}</span>
+                <span>입력 포맷: ${escapeHtml(r.input_type)}</span>
+            </div>`;
+        }
+
+        const lm = r.landmarks || {};
+        const afText = lm.AF ? `(${lm.AF[0]}, ${lm.AF[1]})` : "미검출";
+        const pfText = lm.PF ? `(${lm.PF[0]}, ${lm.PF[1]})` : "미검출";
+        const spText = lm.SP ? `(${lm.SP[0]}, ${lm.SP[1]})` : "미검출";
+
+        let mathBasisHtml = "";
+        if (r.measurement_allowed) {
+            const mmLine = hasSpacing
+                ? `3. <b>물리적 거리(mm):</b> DICOM Pixel Spacing <code>(${rowSp} × ${colSp} mm/px)</code> 보정 적용 → <b>${distMm} mm</b>`
+                : `3. <b>물리적 거리(mm):</b> 일반 이미지(또는 PixelSpacing 미포함)이므로 픽셀 거리 <b>${distPx} px</b>로 산출`;
+
+            mathBasisHtml = `
+                1. <b>이상적 정중선(AF–PF):</b> 전대뇌낫 <code>AF${afText}</code>과 후대뇌낫 <code>PF${pfText}</code>를 잇는 기준 직선 도출.<br>
+                2. <b>투명중격(SP) 수직 편차:</b> 검출된 <code>SP${spText}</code>에서 <code>AF–PF</code> 직선까지의 수직 거리 산출 → <code>${distPx} px</code><br>
+                ${mmLine}
+            `;
+        } else {
+            mathBasisHtml = `
+                현재 검출 좌표: <code>AF${afText}</code>, <code>PF${pfText}</code>, <code>SP${spText}</code><br>
+                <b>보류 사유:</b> ${escapeHtml(r.hold_reason || "기준 미달")} (승인 임계값: ${r.measurement_threshold}%)
+            `;
+        }
+        
+        document.getElementById("resultContent").innerHTML = `
+            ${bannerHtml}
+            <div class="view-toolbar">
+                <div>
+                    <button class="view-button active" data-view="opacity">단일 분석 뷰어</button>
+                    <button class="view-button" data-view="merge">AI 오버레이 뷰어</button>
+                </div>
+                <button class="view-button" id="btnResetViewer" style="color: var(--danger); border-color: var(--danger); background: var(--danger-bg);">⟲ 화면 초기화</button>
+            </div>
+
+            <!-- 단일 뷰어 -->
+            <div id="opacityView" style="flex-grow:1; display:flex; flex-direction:column; min-height:400px;">
+                <div class="viewer-box" id="pacsViewer">
+                    <div class="viewer-hint">휠: 줌 / 좌클릭: 이동 / 우클릭: 명암</div>
+                    <div class="viewer-img-container" id="transformLayer">
+                        <img src="${r.original_image_url}">
+                        <img src="${r.result_image_url}" id="overlayImage">
+                    </div>
+                </div>
+                <div class="viewer-controls-bar">
+                    <span style="width:90px;">AI 투명도:</span>
+                    <input type="range" min="0" max="100" value="100" class="range-slider" oninput="document.getElementById('overlayImage').style.opacity = this.value / 100;">
+                    <div style="border-left:1px solid var(--border); margin:0 12px; height:24px;"></div>
+                    <span>밝기:</span> <input type="range" id="uiBrightness" min="20" max="200" value="100" class="range-slider">
+                    <span style="margin-left:12px;">대비:</span> <input type="range" id="uiContrast" min="20" max="200" value="100" class="range-slider">
+                </div>
+            </div>
+
+            <!-- 분할 뷰어 -->
+            <div id="mergeView" style="display:none; flex-grow:1; flex-direction:column; min-height:400px;">
+                <div class="merge-viewport" id="mergeViewport" style="--merge-val: 0;">
+                    <div class="merge-panel merge-left"><div class="viewer-hint" style="left:12px; right:auto;">원본 영상</div><img src="${r.original_image_url}"></div>
+                    <div class="merge-panel merge-right"><div class="viewer-hint">AI 결과</div><img src="${r.result_image_url}"></div>
+                </div>
+                <div class="viewer-controls-bar">
+                    <span>분할 비교 (0)</span>
+                    <input type="range" min="0" max="1" step="0.01" value="0" class="range-slider" oninput="document.getElementById('mergeViewport').style.setProperty('--merge-val', this.value);">
+                    <span>오버레이 합성 (1)</span>
+                </div>
+            </div>
+
+            <div class="result-data-section">
+                <div class="metric-card">
+                    <div style="font-size: 0.85rem; font-weight: 700; margin-bottom: 12px;">정중선 이동 거리 (Shift Distance)</div>
+                    <div style="font-size: 1.35rem; font-weight: 700; color: ${r.measurement_allowed ? 'var(--primary)' : 'var(--warning)'};">
+                        ${r.measurement_allowed ? (distMm !== null ? `${distMm} mm (${distPx} px)` : `${distPx} px`) : '측정 보류'}
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 8px;">
+                        환자: ${escapeHtml(r.patient_name)} [${escapeHtml(r.patient_id)}] · PixelSpacing: ${hasSpacing ? `${rowSp}×${colSp}mm` : '없음'}
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div style="font-size: 0.85rem; font-weight: 700; margin-bottom: 8px;">랜드마크 신뢰도 (승인 기준: ${r.measurement_threshold}%)</div>
+                    <div style="display:flex; gap:8px;">
+                        ${['AF', 'PF', 'SP'].map(k => {
+                            const conf = r.confidences[k];
+                            const valid = conf !== null;
+                            return `<div style="flex:1; background:var(--bg-body); border:1px solid var(--border); padding:8px; border-radius:4px; text-align:center;">
+                                <span style="display:block; font-size:0.7rem;">${k}</span>
+                                <strong style="font-size:1rem; color:${valid && conf >= r.measurement_threshold ? 'var(--success)' : 'var(--danger)'};">${valid ? conf + '%' : '미검출'}</strong>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                </div>
+            </div>
+
+            <div class="math-basis-box">
+                <div style="font-size:0.9rem; font-weight:700; margin-bottom:6px;">📏 측정 알고리즘 수학적 산출 근거</div>
+                ${mathBasisHtml}
+            </div>
+        `;
+        
+        const btns = document.querySelectorAll("#resultContent .view-button[data-view]");
+        btns.forEach(btn => btn.addEventListener("click", function() {
+            btns.forEach(b => b.classList.remove("active"));
+            this.classList.add("active");
+            const v = this.dataset.view;
+            document.getElementById("opacityView").style.display = v === "opacity" ? "flex" : "none";
+            document.getElementById("mergeView").style.display = v === "merge" ? "flex" : "none";
+        }));
+
+        initMedicalViewer();
+    };
+
+    // --- 뷰어 컨트롤 ---
+    function initMedicalViewer() {
+        const viewer = document.getElementById('pacsViewer');
+        const layer = document.getElementById('transformLayer');
+        if (!viewer || !layer) return;
+        let scale = 1, panX = 0, panY = 0, brightness = 100, contrast = 100;
+        let isPanning = false, isWindowing = false, startX = 0, startY = 0;
+        const brightSlider = document.getElementById('uiBrightness');
+        const contSlider = document.getElementById('uiContrast');
+
+        function apply() {
+            const rect = viewer.getBoundingClientRect();
+            const maxPanX = Math.max(0, (rect.width * scale - rect.width) / 2);
+            const maxPanY = Math.max(0, (rect.height * scale - rect.height) / 2);
+            panX = Math.max(-maxPanX, Math.min(maxPanX, panX));
+            panY = Math.max(-maxPanY, Math.min(maxPanY, panY));
+            layer.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+            layer.style.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+            if (brightSlider) brightSlider.value = brightness;
+            if (contSlider) contSlider.value = contrast;
+        }
+
+        document.getElementById('btnResetViewer').addEventListener('click', () => {
+            scale = 1; panX = 0; panY = 0; brightness = 100; contrast = 100; apply();
+        });
+        if (brightSlider) brightSlider.addEventListener('input', e => { brightness = Number(e.target.value); apply(); });
+        if (contSlider) contSlider.addEventListener('input', e => { contrast = Number(e.target.value); apply(); });
+        viewer.addEventListener('contextmenu', e => e.preventDefault());
+        viewer.addEventListener('wheel', e => {
+            if (viewerKeys.zoom !== 'wheel') return;
+            e.preventDefault();
+            scale += e.deltaY < 0 ? 0.1 : -0.1;
+            scale = Math.min(Math.max(1, scale), 5);
+            apply();
+        });
+        viewer.addEventListener('mousedown', e => {
+            e.preventDefault();
+            startX = e.clientX;
+            startY = e.clientY;
+            if (e.button === viewerKeys.pan) isPanning = true;
+            if (viewerKeys.windowing !== 'none' && e.button === viewerKeys.windowing) isWindowing = true;
+        });
+        window.addEventListener('mousemove', e => {
+            if (!isPanning && !isWindowing) return;
+            const dx = e.clientX - startX, dy = e.clientY - startY;
+            startX = e.clientX;
+            startY = e.clientY;
+            if (isPanning) { panX += dx; panY += dy; }
+            if (isWindowing) {
+                contrast = Math.max(20, Math.min(200, contrast + dx * 0.8));
+                brightness = Math.max(20, Math.min(200, brightness - dy * 0.8));
+            }
+            apply();
+        });
+        window.addEventListener('mouseup', () => { isPanning = false; isWindowing = false; });
+        viewer.addEventListener('dblclick', () => {
+            scale = 1; panX = 0; panY = 0; brightness = 100; contrast = 100; apply();
+        });
+    }
+
+    // --- 대시보드 및 DB 동기화 ---
+    async function fetchAndSyncHistory() {
+        try {
+            const res = await fetch("/api/history");
+            const data = await res.json();
+            if (data.success) {
+                globalHistoryRecords = data.records;
+                renderDashboardAndDB();
+            }
+        } catch (e) {}
+    }
+
+    function renderDashboardAndDB() {
+        const dashList = document.getElementById("dashboardHistoryList");
+        const dbList = document.getElementById("patientDbList");
+        document.getElementById("dashTotalCount").innerText = `${globalHistoryRecords.length} 건`;
+
+        const approved = globalHistoryRecords.filter(r => r.measurement_allowed);
+        document.getElementById("dashApprovalRate").innerText =
+            globalHistoryRecords.length > 0 ? `${(approved.length / globalHistoryRecords.length * 100).toFixed(1)} %` : "0.0 %";
+
+        const mmApproved = approved.filter(r => r.distance_mm !== null);
+        const sumDist = mmApproved.reduce((acc, cur) => acc + cur.distance_mm, 0);
+        document.getElementById("dashAvgDev").innerText =
+            mmApproved.length > 0 ? `${(sumDist / mmApproved.length).toFixed(2)} mm` : "0.00 mm";
+
+        if (globalHistoryRecords.length === 0) {
+            dashList.innerHTML = `<div style="text-align:center; padding: 20px; color:var(--text-muted);">기록이 없습니다.</div>`;
+            dbList.innerHTML = `<div style="text-align:center; padding: 40px; color:var(--text-muted);">기록이 없습니다.</div>`;
+            return;
+        }
+
+        dashList.innerHTML = globalHistoryRecords.slice(0, 5).map(r => `
+            <div class="history-item" onclick="openHistory(${r.id})">
+                <div><div class="history-file">[${escapeHtml(r.patient_name)}] ${escapeHtml(r.original_filename)}</div><div class="history-meta">${escapeHtml(r.created_at)}</div></div>
+                <div style="font-weight:700; color:${r.measurement_allowed ? 'var(--success)' : 'var(--warning)'};">${r.measurement_allowed ? (r.distance_mm !== null ? `${r.distance_mm} mm` : `${r.distance_px} px`) : '보류'}</div>
+            </div>`).join("");
+
+        const grouped = {};
+        globalHistoryRecords.forEach(r => {
+            const pKey = r.patient_id || '미등록';
+            if (!grouped[pKey]) grouped[pKey] = { name: r.patient_name || '미등록환자', scans: [] };
+            grouped[pKey].scans.push(r);
+        });
+
+        dbList.innerHTML = Object.keys(grouped).map(pId => {
+            const patient = grouped[pId];
+            return `
+            <div style="background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:12px; overflow:hidden;">
+                <div class="folder-header" onclick="this.nextElementSibling.classList.toggle('open')">
+                    <div style="font-weight:700;">📁 [${escapeHtml(pId)}] ${escapeHtml(patient.name)}</div>
+                    <div style="font-size:0.85rem; color:var(--text-muted);">검사 ${patient.scans.length}건 ▾</div>
+                </div>
+                <div class="folder-content open">
+                    ${patient.scans.map(r => `
+                        <div class="history-item" style="cursor:default;">
+                            <div onclick="openHistory(${r.id})" style="cursor:pointer; flex-grow:1;">
+                                <div class="history-file">${escapeHtml(r.original_filename)}</div>
+                                <div class="history-meta">${escapeHtml(r.created_at)} <span style="margin-left:12px;">
+                                    <button onclick="event.stopPropagation(); editRecord(${r.id})" style="background:transparent; border:1px solid var(--border); padding:2px 6px; border-radius:4px; font-size:0.7rem; color:var(--text-main);">수정</button>
+                                    <button onclick="event.stopPropagation(); deleteRecord(${r.id})" style="background:transparent; border:1px solid var(--danger); color:var(--danger); padding:2px 6px; border-radius:4px; font-size:0.7rem;">삭제</button>
+                                </span></div>
+                            </div>
+                            <div style="font-weight:700; color:${r.measurement_allowed ? 'var(--success)' : 'var(--warning)'};">${r.measurement_allowed ? (r.distance_mm !== null ? `${r.distance_mm} mm` : `${r.distance_px} px`) : '보류'}</div>
+                        </div>`).join('')}
+                </div>
+            </div>`;
+        }).join("");
+    }
+
+    window.editRecord = async (id) => {
+        const newName = prompt("수정할 환자 이름을 입력하세요:");
+        if (!newName || !newName.trim()) return;
+        await fetch(`/api/history/${id}/update`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ patient_name: newName.trim() })
+        });
+        fetchAndSyncHistory();
+    };
+
+    window.deleteRecord = async (id) => {
+        if (!confirm("영구 삭제하시겠습니까?")) return;
+        await fetch(`/api/history/${id}/delete`, { method: "POST" });
+        fetchAndSyncHistory();
+    };
+
+    async function openHistory(id) {
+        const res = await fetch(`/api/history/${id}`);
+        const data = await res.json();
+        if (!data.success) return;
+        currentResults = [data.result];
+        activeResultIndex = 0;
+        switchView('workspace');
+        renderResultTabs();
+        showResult(0);
+    }
+
+    window.clearAllHistory = async () => {
+        if (!confirm("모든 기록을 삭제할까요?")) return;
+        await fetch("/api/history/clear", { method: "POST" });
+        localStorage.removeItem(SAVED_PATIENTS_KEY);
+        globalHistoryRecords = [];
+        currentResults = [];
+        document.getElementById("resultContent").innerHTML = `<div style="height:100%; display:flex; flex-direction:column; justify-content:center; align-items:center;"><h2 style="margin:0 0 8px 0; font-size:1.1rem;">분석 뷰어 대기 중</h2><p style="margin:0; font-size:0.85rem;">파일을 업로드하세요.</p></div>`;
+        renderDashboardAndDB();
+    };
+
+    fetchAndSyncHistory();
+</script>
+</body>
+</html>
