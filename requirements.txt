@@ -1,5 +1,6 @@
 flask
-ultralytics
+ultralytics>=8.4.0
 opencv-python
 pydicom
 numpy
+pytest

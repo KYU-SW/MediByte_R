@@ -2,7 +2,7 @@
 
 > 건양대학교 AI·SW융합대학 설계 프로젝트
 
-뇌 MRI 축상(axial) 영상에서 YOLOv8 모델로 해부학적 랜드마크 3개를 검출하고,
+뇌 MRI 축상(axial) 영상에서 YOLO26s 모델로 해부학적 랜드마크 3개를 검출하고,
 정중선 이동 거리를 px / mm 단위로 자동 계산하는 Flask 웹 애플리케이션입니다.
 
 > ⚠️ **연구·교육용 프로젝트입니다.** 의료기기 인증을 받지 않았으며 실제 진단에 사용할 수 없습니다.
@@ -20,13 +20,13 @@
 1. AF와 PF를 이어 **이상적인 정중선(기준선)** 을 만듭니다.
 2. SP에서 기준선까지의 **수직 거리**를 정중선 이동량으로 계산합니다.
 3. DICOM 파일이면 `PixelSpacing` 태그로 **mm 단위**까지 환산합니다. (일반 이미지는 px만 표시)
-4. 이동량이 **5 mm 이상**이면 위험(critical)으로 표시합니다.
+4. mm 값이 있으면 참고 구간(5 mm 미만 / 5 ~ 10 mm / 10 mm 이상) 게이지를 함께 표시합니다. 참고 구간은 임상 판정이 아닙니다.
 
 ### 측정 보류 규칙
 신뢰도가 낮은 결과를 그대로 보여주지 않도록, 아래 경우에는 측정을 **보류**하고 사유를 표시합니다.
 
 - 3개 랜드마크 중 하나라도 검출되지 않은 경우
-- 검출 신뢰도가 승인 기준(`MEASUREMENT_THRESHOLD = 0.60`) 미만인 경우
+- 검출 신뢰도가 승인 기준(`MEASUREMENT_THRESHOLD = 0.50`) 미만인 경우
 - 같은 클래스 후보 1·2위의 신뢰도 차이가 0.10 미만이라 위치가 모호한 경우
 - AF와 PF가 10 px 미만으로 너무 가까워 기준선이 성립하지 않는 경우
 
@@ -46,12 +46,16 @@
 ```
 MediByte_R/
 ├── app.py                  # Flask 웹 서버 + 추론/측정 로직
-├── best_2.pt               # 웹앱에서 사용하는 YOLOv8 가중치
+├── best_5.pt               # 웹앱에서 사용하는 운영 모델 가중치 (YOLO26s)
+├── best_2.pt               # 이전 모델 가중치 (YOLOv8, 비교용)
 ├── check_models.py         # 가중치 파일의 task / class 확인
 ├── evaluate_valid.py       # Valid 셋 기준 모델 비교 · 임계값 분석
+├── evaluate_test.py        # Test 셋 성능 평가 (통합시험)
+├── label_dicom.py          # DICOM 기준점 라벨링 도구
 ├── requirements.txt
 ├── templates/
 │   └── index.html          # 웹 UI
+├── tests/                  # 단위시험 자동 시험 (python -m pytest tests)
 ├── static/                 # 업로드·결과 이미지 저장 위치 (실행 시 자동 생성, Git 제외)
 ├── dataset/
 │   ├── data.yaml           # YOLO 데이터셋 설정
@@ -79,6 +83,8 @@ python app.py
 ```
 
 브라우저에서 http://127.0.0.1:5000 에 접속합니다.
+
+단위시험 자동 시험은 `python -m pytest tests`로 실행합니다.
 
 ---
 
