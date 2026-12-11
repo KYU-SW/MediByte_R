@@ -1,0 +1,21 @@
+# 분석 기록과 업로드·결과 영상 (입력한 환자 정보 포함)
+history.db
+static/
+
+# 데이터셋 이미지·라벨, 학습 결과
+dataset/images/
+dataset/labels/
+dataset/label_previews/
+runs/
+
+# 파이썬 실행 파일·개인 설정
+__pycache__/
+*.pyc
+.env
+.venv/
+.pytest_cache/
+
+# 시험 실행 결과
+performance_results/
+dicom_test/
+*.log
