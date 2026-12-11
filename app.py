@@ -20,7 +20,7 @@ from ultralytics import YOLO
 app = Flask(__name__)
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "best_2.pt")
+MODEL_PATH = os.path.join(BASE_DIR, "best_5.pt")   # YOLO26s (2026.12 모델 비교 후 교체, UC-07)
 STATIC_FOLDER = os.path.join(BASE_DIR, "static")
 UPLOAD_FOLDER = os.path.join(STATIC_FOLDER, "uploads")
 ORIGINAL_FOLDER = os.path.join(STATIC_FOLDER, "originals")
@@ -41,7 +41,7 @@ model = YOLO(MODEL_PATH)
 # =========================================================
 
 DETECTION_THRESHOLD = 0.05      # 후보 수집 기준
-MEASUREMENT_THRESHOLD = 0.60    # 승인 기준
+MEASUREMENT_THRESHOLD = 0.50    # 승인 기준
 AMBIGUITY_MARGIN = 0.10         # 중복 후보 1위와 2위의 최소 차이
 IOU_THRESHOLD = 0.50
 IMAGE_SIZE = 640
@@ -177,7 +177,7 @@ def save_history_record(data):
             data["pf_count"],
             data["sp_count"],
             json.dumps(data.get("landmarks", {}), ensure_ascii=False),
-            "best_2.pt",
+            os.path.basename(MODEL_PATH),
             MEASUREMENT_THRESHOLD,
         ),
     )
@@ -529,7 +529,8 @@ def draw_results(image, selected, measurement_allowed, distance_px=None, distanc
 # 9. 이미지 1건 분석
 # =========================================================
 
-def analyze_uploaded_file(uploaded_file, patient_id="미등록", patient_name="미등록환자"):
+def analyze_uploaded_file(uploaded_file, patient_id="미등록", patient_name="미등록환자",
+                          row_spacing_hint=None, column_spacing_hint=None):
     original_name = uploaded_file.filename
     if not original_name:
         raise ValueError("파일명이 없습니다.")
@@ -566,6 +567,11 @@ def analyze_uploaded_file(uploaded_file, patient_id="미등록", patient_name="�
             if analysis_image is None:
                 raise ValueError("이미지 파일을 읽을 수 없습니다.")
             input_type = ext.upper()
+
+            # 재측정: 원본 DICOM의 픽셀 간격이 함께 전달되면 mm 계산에 사용
+            if row_spacing_hint and column_spacing_hint:
+                row_spacing = row_spacing_hint
+                column_spacing = column_spacing_hint
 
         original_image_filename = f"{file_uuid}_original.jpg"
         original_image_path = os.path.join(ORIGINAL_FOLDER, original_image_filename)
@@ -672,7 +678,6 @@ def analyze_uploaded_file(uploaded_file, patient_id="미등록", patient_name="�
             "hold_reason": hold_reason,
             "distance_px": distance_px,
             "distance_mm": distance_mm,
-            "is_critical": bool(distance_mm is not None and distance_mm >= 5.0),
             "row_spacing": row_spacing,
             "column_spacing": column_spacing,
             "dicom_input": dicom_input,
@@ -728,7 +733,6 @@ def record_to_json(record):
         "hold_reason": record["hold_reason"],
         "distance_px": record["distance_px"],
         "distance_mm": dist_mm,
-        "is_critical": bool(dist_mm is not None and dist_mm >= 5.0),
         "row_spacing": record["row_spacing"],
         "column_spacing": record["column_spacing"],
         "dicom_input": record["input_type"] == "DICOM",
@@ -754,7 +758,7 @@ def record_to_json(record):
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", model_name=os.path.basename(MODEL_PATH))   # 화면 모델 표시 (DF-05)
 
 
 @app.route("/api/analyze", methods=["POST"])
@@ -766,8 +770,23 @@ def api_analyze():
     patient_id = request.form.get("patient_id", "미등록").strip() or "미등록"
     patient_name = request.form.get("patient_name", "미등록환자").strip() or "미등록환자"
 
+    # 재측정 요청일 때만 전달되는 이전 픽셀 간격 (0 이하이거나 숫자가 아니면 무시)
     try:
-        result = analyze_uploaded_file(uploaded_file, patient_id=patient_id, patient_name=patient_name)
+        row_hint = float(request.form.get("row_spacing") or 0)
+        column_hint = float(request.form.get("column_spacing") or 0)
+    except ValueError:
+        row_hint = column_hint = 0.0
+    if row_hint <= 0 or column_hint <= 0:
+        row_hint = column_hint = None
+
+    try:
+        result = analyze_uploaded_file(
+            uploaded_file,
+            patient_id=patient_id,
+            patient_name=patient_name,
+            row_spacing_hint=row_hint,
+            column_spacing_hint=column_hint,
+        )
         return jsonify({"success": True, "result": result})
     except Exception as error:
         return jsonify({"success": False, "error": str(error)}), 400
@@ -810,12 +829,16 @@ def api_update_history(record_id):
         return jsonify({"success": False, "error": "환자 이름을 입력해주세요."}), 400
 
     connection = get_db_connection()
-    connection.execute(
+    cursor = connection.execute(
         "UPDATE analyses SET patient_name = ? WHERE id = ?",
         (new_name, record_id),
     )
     connection.commit()
     connection.close()
+
+    # 없는 기록 번호면 수정된 행이 없으므로 404로 알린다 (DF-01)
+    if cursor.rowcount == 0:
+        return jsonify({"success": False, "error": "기록을 찾을 수 없습니다."}), 404
     return jsonify({"success": True})
 
 
@@ -864,4 +887,4 @@ if __name__ == "__main__":
     print("최대 동시 선택:", MAX_BATCH_FILES)
     print("=" * 60)
 
-    app.run(debug=True, host="127.0.0.1", port=5000)
+    app.run(debug=False, host="127.0.0.1", port=5000)
